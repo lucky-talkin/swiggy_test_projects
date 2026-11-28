@@ -44,10 +44,6 @@ func (a *app) registerPortalRoutes(mux *http.ServeMux) {
 	})
 }
 
-func (a *app) portalAuthorized(r *http.Request) bool {
-	return r.Header.Get("X-Portal-Token") == env("PORTAL_ACCESS_TOKEN", "dev-portal-token") ||
-		r.URL.Query().Get("token") == env("PORTAL_ACCESS_TOKEN", "dev-portal-token")
-}
 
 func (a *app) portalDrivers(w http.ResponseWriter, r *http.Request) {
 	identity, authenticated := a.portalIdentity(w, r)
