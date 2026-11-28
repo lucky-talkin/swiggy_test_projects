@@ -126,12 +126,15 @@ func (a *app) health(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *app) createOrder(w http.ResponseWriter, r *http.Request) {
+	identity, ok := a.requireCustomer(w, r)
+	if !ok { return }
 	var req createRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
 		fail(w, 400, "INVALID_JSON", err.Error())
 		return
 	}
-	if req.CustomerID == "" || req.RestaurantID == "" || len(req.Items) == 0 || !json.Valid(req.Items) || req.TotalAmountMinor < 0 {
+	req.CustomerID = identity.Subject
+	if req.RestaurantID == "" || len(req.Items) == 0 || !json.Valid(req.Items) || req.TotalAmountMinor < 0 {
 		fail(w, 400, "VALIDATION_ERROR", "customer_id, restaurant_id, valid items and non-negative total_amount_minor are required")
 		return
 	}
@@ -222,7 +225,11 @@ func (a *app) createOrder(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *app) getOrder(w http.ResponseWriter, r *http.Request) {
-	a.returnOrder(w, r, r.PathValue("id"), 200)
+ identity, ok := a.requireCustomer(w,r); if !ok { return }
+ var owner string
+ err:=a.db.QueryRow(r.Context(),"SELECT customer_id FROM food_orders WHERE order_id=$1",r.PathValue("id")).Scan(&owner)
+ if err!=nil || owner!=identity.Subject { fail(w,404,"ORDER_NOT_FOUND","order does not exist"); return }
+ a.returnOrder(w,r,r.PathValue("id"),200)
 }
 
 func (a *app) returnOrder(w http.ResponseWriter, r *http.Request, id string, status int) {
@@ -260,6 +267,7 @@ func (a *app) returnOrder(w http.ResponseWriter, r *http.Request, id string, sta
 }
 
 func (a *app) cancelOrder(w http.ResponseWriter, r *http.Request) {
+	identity, ok := a.requireCustomer(w,r); if !ok { return }
 	id := r.PathValue("id")
 	var body struct {
 		Reason string `json:"reason"`
@@ -274,8 +282,8 @@ func (a *app) cancelOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(r.Context())
-	var status string
-	err = tx.QueryRow(r.Context(), "SELECT status FROM food_orders WHERE order_id=$1 FOR UPDATE", id).Scan(&status)
+	var status, owner string
+	err = tx.QueryRow(r.Context(), "SELECT status, customer_id FROM food_orders WHERE order_id=$1 FOR UPDATE", id).Scan(&status, &owner)
 	if errors.Is(err, pgx.ErrNoRows) {
 		fail(w, 404, "ORDER_NOT_FOUND", "order does not exist")
 		return
@@ -284,6 +292,7 @@ func (a *app) cancelOrder(w http.ResponseWriter, r *http.Request) {
 		fail(w, 500, "DATABASE_ERROR", err.Error())
 		return
 	}
+	if owner != identity.Subject { fail(w,404,"ORDER_NOT_FOUND","order does not exist"); return }
 	if terminal[status] {
 		fail(w, 409, "ORDER_TERMINAL", "order is already "+status)
 		return
