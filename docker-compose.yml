@@ -142,7 +142,9 @@ services:
     build: ./services/user-auth
     environment: ["PORT=8081", "DATABASE_URL=${POSTGRES_DSN:-postgres://food:food@postgres:5432/food_delivery?sslmode=disable}", "JWT_SECRET=${JWT_SECRET:-dev-jwt-secret-change-this-before-deploy}", "ADMIN_PROVISIONING_KEY=${ADMIN_PROVISIONING_KEY:-local-admin-provisioning-key-change-me}"]
     ports: ["8081:8081"]
-    depends_on: [postgres]
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   catalog:
     build: ./services/catalog
