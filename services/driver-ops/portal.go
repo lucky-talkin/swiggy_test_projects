@@ -52,8 +52,8 @@ func (a *app) portalAuthorized(r *http.Request) bool {
 func (a *app) portalDrivers(w http.ResponseWriter, r *http.Request) {
 	identity, authenticated := a.portalIdentity(w, r)
 	if !authenticated { return }
-	if identity.Role != "DRIVER" || identity.DriverID != r.PathValue("driver_id") {
-		fail(w, 403, "FORBIDDEN", "account is not authorized for this driver")
+	if identity.Role != "DRIVER" || identity.DriverID == "" {
+		fail(w, 403, "FORBIDDEN", "driver account required")
 		return
 	}
 	rows, err := a.db.Query(r.Context(), `
