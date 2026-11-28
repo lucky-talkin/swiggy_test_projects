@@ -46,8 +46,10 @@ func (a *app) portalAuthorized(r *http.Request) bool {
 }
 
 func (a *app) portalRestaurant(w http.ResponseWriter, r *http.Request) {
-	if !a.portalAuthorized(r) {
-		fail(w, 401, "UNAUTHORIZED", "portal access denied")
+	identity, authenticated := a.portalIdentity(w, r)
+	if !authenticated { return }
+	if identity.Role != "RESTAURANT" || identity.RestaurantID != r.PathValue("restaurant_id") {
+		fail(w, 403, "FORBIDDEN", "account is not authorized for this restaurant")
 		return
 	}
 	id := r.PathValue("restaurant_id")
@@ -63,8 +65,10 @@ func (a *app) portalRestaurant(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *app) portalAvailability(w http.ResponseWriter, r *http.Request) {
-	if !a.portalAuthorized(r) {
-		fail(w, 401, "UNAUTHORIZED", "portal access denied")
+	identity, authenticated := a.portalIdentity(w, r)
+	if !authenticated { return }
+	if identity.Role != "RESTAURANT" || identity.RestaurantID != r.PathValue("restaurant_id") {
+		fail(w, 403, "FORBIDDEN", "account is not authorized for this restaurant")
 		return
 	}
 	var req struct {
@@ -88,8 +92,10 @@ func (a *app) portalAvailability(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *app) portalOrders(w http.ResponseWriter, r *http.Request) {
-	if !a.portalAuthorized(r) {
-		fail(w, 401, "UNAUTHORIZED", "portal access denied")
+	identity, authenticated := a.portalIdentity(w, r)
+	if !authenticated { return }
+	if identity.Role != "RESTAURANT" || identity.RestaurantID != r.PathValue("restaurant_id") {
+		fail(w, 403, "FORBIDDEN", "account is not authorized for this restaurant")
 		return
 	}
 	orders, err := a.listRestaurantOrders(r.Context(), r.PathValue("restaurant_id"))
@@ -132,8 +138,10 @@ func (a *app) listRestaurantOrders(ctx context.Context, restaurantID string) ([]
 }
 
 func (a *app) portalTransition(w http.ResponseWriter, r *http.Request, target, signal string, payload map[string]string) {
-	if !a.portalAuthorized(r) {
-		fail(w, 401, "UNAUTHORIZED", "portal access denied")
+	identity, authenticated := a.portalIdentity(w, r)
+	if !authenticated { return }
+	if identity.Role != "RESTAURANT" || identity.RestaurantID != r.PathValue("restaurant_id") {
+		fail(w, 403, "FORBIDDEN", "account is not authorized for this restaurant")
 		return
 	}
 	// food_orders is the canonical order record. The Temporal workflow normally
@@ -213,8 +221,10 @@ func (a *app) portalTransition(w http.ResponseWriter, r *http.Request, target, s
 }
 
 func (a *app) portalEvents(w http.ResponseWriter, r *http.Request) {
-	if !a.portalAuthorized(r) {
-		fail(w, 401, "UNAUTHORIZED", "portal access denied")
+	identity, authenticated := a.portalIdentity(w, r)
+	if !authenticated { return }
+	if identity.Role != "RESTAURANT" || identity.RestaurantID != r.PathValue("restaurant_id") {
+		fail(w, 403, "FORBIDDEN", "account is not authorized for this restaurant")
 		return
 	}
 	flusher, ok := w.(http.Flusher)
