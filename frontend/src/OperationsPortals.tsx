@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { ArrowRight, Bike, Check, ChefHat, Clock3, LoaderCircle, MapPin, PackageCheck, Power, Route, Store, Timer, Utensils, Wallet } from 'lucide-react'
 import './operations-portals.css'
 
@@ -253,7 +253,7 @@ function PortalLogin({ role }: { role: 'restaurant' | 'driver' }) {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  async function login(event: React.FormEvent) {
+  async function login(event: FormEvent) {
     event.preventDefault(); setBusy(true); setError('')
     try {
       const response = await fetch('/auth-api/v1/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password, portal: role }) })
