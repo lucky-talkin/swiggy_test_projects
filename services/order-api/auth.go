@@ -12,7 +12,7 @@ import (
 type userClaims struct { Subject string `json:"sub"`; Role string `json:"role"`; RestaurantID string `json:"restaurant_id"`; DriverID string `json:"driver_id"`; ExpiresAt int64 `json:"exp"` }
 func(a *app) authenticatedUser(r *http.Request)(userClaims,bool){
  var c userClaims
- parts:=strings.Split(strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"),"Bearer ")),".")
+ token:=strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"),"Bearer ")); if token=="" { token=r.URL.Query().Get("token") }; parts:=strings.Split(token,".")
  secret:=env("JWT_SECRET","")
  if len(parts)!=3||len(secret)<32{return c,false}
  mac:=hmac.New(sha256.New,[]byte(secret));_,_=mac.Write([]byte(parts[0]+"."+parts[1]))
