@@ -44,19 +44,17 @@ func (a *app) registerPortalRoutes(mux *http.ServeMux) {
 	})
 }
 
-func (a *app) portalAuthorized(r *http.Request) bool {
-	return r.Header.Get("X-Portal-Token") == env("PORTAL_ACCESS_TOKEN", "dev-portal-token") ||
-		r.URL.Query().Get("token") == env("PORTAL_ACCESS_TOKEN", "dev-portal-token")
-}
 
 func (a *app) portalDrivers(w http.ResponseWriter, r *http.Request) {
-	if !a.portalAuthorized(r) {
-		fail(w, 401, "UNAUTHORIZED", "portal access denied")
+	identity, authenticated := a.portalIdentity(w, r)
+	if !authenticated { return }
+	if identity.Role != "DRIVER" || identity.DriverID == "" {
+		fail(w, 403, "FORBIDDEN", "driver account required")
 		return
 	}
 	rows, err := a.db.Query(r.Context(), `
-		SELECT driver_id, status FROM drivers ORDER BY driver_id
-	`)
+		SELECT driver_id, status FROM drivers WHERE driver_id=$1 ORDER BY driver_id
+	`, identity.DriverID)
 	if err != nil {
 		fail(w, 500, "DATABASE_ERROR", err.Error())
 		return
@@ -79,8 +77,10 @@ func (a *app) portalDrivers(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *app) portalDriver(w http.ResponseWriter, r *http.Request) {
-	if !a.portalAuthorized(r) {
-		fail(w, 401, "UNAUTHORIZED", "portal access denied")
+	identity, authenticated := a.portalIdentity(w, r)
+	if !authenticated { return }
+	if identity.Role != "DRIVER" || identity.DriverID != r.PathValue("driver_id") {
+		fail(w, 403, "FORBIDDEN", "account is not authorized for this driver")
 		return
 	}
 	id := r.PathValue("driver_id")
@@ -98,8 +98,10 @@ func (a *app) portalDriver(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *app) portalAvailability(w http.ResponseWriter, r *http.Request) {
-	if !a.portalAuthorized(r) {
-		fail(w, 401, "UNAUTHORIZED", "portal access denied")
+	identity, authenticated := a.portalIdentity(w, r)
+	if !authenticated { return }
+	if identity.Role != "DRIVER" || identity.DriverID != r.PathValue("driver_id") {
+		fail(w, 403, "FORBIDDEN", "account is not authorized for this driver")
 		return
 	}
 	r.Header.Set("X-Service-Token", a.token)
@@ -108,8 +110,10 @@ func (a *app) portalAvailability(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *app) portalAssignments(w http.ResponseWriter, r *http.Request) {
-	if !a.portalAuthorized(r) {
-		fail(w, 401, "UNAUTHORIZED", "portal access denied")
+	identity, authenticated := a.portalIdentity(w, r)
+	if !authenticated { return }
+	if identity.Role != "DRIVER" || identity.DriverID != r.PathValue("driver_id") {
+		fail(w, 403, "FORBIDDEN", "account is not authorized for this driver")
 		return
 	}
 	assignments, err := a.listDriverAssignments(r.Context(), r.PathValue("driver_id"))
@@ -149,8 +153,10 @@ func (a *app) listDriverAssignments(ctx context.Context, driverID string) ([]dri
 }
 
 func (a *app) portalTransition(w http.ResponseWriter, r *http.Request, target, signal string) {
-	if !a.portalAuthorized(r) {
-		fail(w, 401, "UNAUTHORIZED", "portal access denied")
+	identity, authenticated := a.portalIdentity(w, r)
+	if !authenticated { return }
+	if identity.Role != "DRIVER" || identity.DriverID != r.PathValue("driver_id") {
+		fail(w, 403, "FORBIDDEN", "account is not authorized for this driver")
 		return
 	}
 	var owner string
@@ -172,8 +178,10 @@ func (a *app) portalTransition(w http.ResponseWriter, r *http.Request, target, s
 }
 
 func (a *app) portalEvents(w http.ResponseWriter, r *http.Request) {
-	if !a.portalAuthorized(r) {
-		fail(w, 401, "UNAUTHORIZED", "portal access denied")
+	identity, authenticated := a.portalIdentity(w, r)
+	if !authenticated { return }
+	if identity.Role != "DRIVER" || identity.DriverID != r.PathValue("driver_id") {
+		fail(w, 403, "FORBIDDEN", "account is not authorized for this driver")
 		return
 	}
 	flusher, ok := w.(http.Flusher)

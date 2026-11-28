@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { ArrowRight, Bike, Check, ChefHat, Clock3, LoaderCircle, MapPin, PackageCheck, Power, Route, Store, Timer, Utensils, Wallet } from 'lucide-react'
 import './operations-portals.css'
 
 const viteEnv = (import.meta as ImportMeta & { env: Record<string, string | undefined> }).env
-const RESTAURANT_ID = viteEnv.VITE_RESTAURANT_ID || 'restaurant-1'
-const PORTAL_TOKEN = viteEnv.VITE_PORTAL_ACCESS_TOKEN || 'dev-portal-token'
+const portalUser = JSON.parse(localStorage.getItem('crave:portal-user') || '{}') as { restaurant_id?: string; driver_id?: string }
+const RESTAURANT_ID = portalUser.restaurant_id || viteEnv.VITE_RESTAURANT_ID || ''
+const PORTAL_TOKEN = localStorage.getItem('crave:portal-token') || ''
 
 type OrderItem = { item_id: string; quantity: number }
 type Address = { line1?: string; area?: string; city?: string; landmark?: string }
@@ -41,7 +42,7 @@ const finishedStatuses = new Set(['DELIVERED', 'RELEASED', 'DELIVERY_EXCEPTION']
 async function api<T>(url: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers)
   headers.set('Content-Type', 'application/json')
-  headers.set('X-Portal-Token', PORTAL_TOKEN)
+  headers.set('Authorization', 'Bearer ' + PORTAL_TOKEN)
   const response = await fetch(url, { ...init, headers })
   const raw = await response.text()
   const payload = raw ? JSON.parse(raw) : {}
@@ -57,7 +58,7 @@ function liveStream(path: string, refresh: () => void) {
 }
 
 function PortalHeader({ role, driverId }: { role: 'restaurant' | 'driver'; driverId?: string }) {
-  return <header className="ops-topbar"><a href="/" className="ops-brand"><span className="ops-logo"><Utensils size={18}/></span> crave<span>.</span></a><nav><a href="/">Customer app</a><a className={role === 'restaurant' ? 'selected' : ''} href="/restaurant">Restaurant</a><a className={role === 'driver' ? 'selected' : ''} href="/driver">Driver</a></nav><div className="ops-user"><span className="ops-avatar">{role === 'restaurant' ? 'R' : 'D'}</span><div><b>{role === 'restaurant' ? RESTAURANT_ID : driverId || 'Select a driver'}</b><small>{role === 'restaurant' ? 'Restaurant console' : 'Delivery partner'}</small></div></div></header>
+  return <header className="ops-topbar"><a href="/" className="ops-brand"><span className="ops-logo"><Utensils size={18}/></span> crave<span>.</span></a><nav><a href="/">Customer app</a><a className={role === 'restaurant' ? 'selected' : ''} href="/restaurant">Restaurant</a><a className={role === 'driver' ? 'selected' : ''} href="/driver">Driver</a></nav><div className="ops-user"><span className="ops-avatar">{role === 'restaurant' ? 'R' : 'D'}</span><div><b>{role === 'restaurant' ? RESTAURANT_ID : driverId || 'Driver'}</b><small>{role === 'restaurant' ? 'Restaurant console' : 'Delivery partner'}</small></div><button onClick={() => { localStorage.removeItem('crave:portal-token'); localStorage.removeItem('crave:portal-user'); window.location.reload() }}>Sign out</button></div></header>
 }
 
 function OrderBucket({ status }: { status: string }) {
@@ -247,6 +248,29 @@ function DriverPortal() {
   </main></div>
 }
 
+function PortalLogin({ role }: { role: 'restaurant' | 'driver' }) {
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function login(event: FormEvent) {
+    event.preventDefault(); setBusy(true); setError('')
+    try {
+      const response = await fetch('/auth-api/v1/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password, portal: role }) })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error || 'Login failed')
+      localStorage.setItem('crave:portal-token', data.access_token)
+      localStorage.setItem('crave:portal-user', JSON.stringify(data.user))
+      window.location.reload()
+    } catch (e) { setError(e instanceof Error ? e.message : 'Login failed') } finally { setBusy(false) }
+  }
+  return <main className="ops-main" style={{ maxWidth: 480, margin: '12vh auto' }}><div className="ops-welcome"><div><div className="ops-kicker">CRAVE / {role.toUpperCase()} PORTAL</div><h1>{role === 'restaurant' ? 'Restaurant sign in' : 'Driver sign in'}</h1><p>Use the account provisioned for your {role}.</p></div></div><form onSubmit={login}><label>Email<input type="email" required value={email} onChange={e => setEmail(e.target.value)} /></label><label>Password<input type="password" required value={password} onChange={e => setPassword(e.target.value)} /></label><button className="ops-primary" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button></form>{error && <div className="ops-error">{error}</div>}</main>
+}
 export default function OperationsPortals() {
-  return window.location.pathname.startsWith('/driver') ? <DriverPortal/> : <RestaurantPortal/>
+  const role = window.location.pathname.startsWith('/driver') ? 'driver' : 'restaurant'
+  const token = localStorage.getItem('crave:portal-token')
+  const user = JSON.parse(localStorage.getItem('crave:portal-user') || '{}') as { role?: string }
+  const expected = role === 'driver' ? 'DRIVER' : 'RESTAURANT'
+  if (!token || user.role !== expected) return <PortalLogin role={role}/>
+  return <>{role === 'driver' ? <DriverPortal/> : <RestaurantPortal/>}</>
 }

@@ -140,9 +140,11 @@ services:
 
   user-auth:
     build: ./services/user-auth
-    environment: ["PORT=8081", "DATABASE_URL=${POSTGRES_DSN:-postgres://food:food@postgres:5432/food_delivery?sslmode=disable}", "JWT_SECRET=${JWT_SECRET:-dev-secret}"]
+    environment: ["PORT=8081", "DATABASE_URL=${POSTGRES_DSN:-postgres://food:food@postgres:5432/food_delivery?sslmode=disable}", "JWT_SECRET=${JWT_SECRET:-dev-jwt-secret-change-this-before-deploy}", "ADMIN_PROVISIONING_KEY=${ADMIN_PROVISIONING_KEY:-local-admin-provisioning-key-change-me}"]
     ports: ["8081:8081"]
-    depends_on: [postgres]
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   catalog:
     build: ./services/catalog
@@ -170,13 +172,13 @@ services:
 
   restaurant-ops:
     build: ./services/restaurant-ops
-    environment: ["PORT=8084", "DATABASE_URL=${POSTGRES_DSN:-postgres://food:food@postgres:5432/food_delivery?sslmode=disable}", "ORDER_API_URL=http://order-api:8086", "INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN:-dev-internal-token}", "PORTAL_ACCESS_TOKEN=${PORTAL_ACCESS_TOKEN:-dev-portal-token}"]
+    environment: ["PORT=8084", "DATABASE_URL=${POSTGRES_DSN:-postgres://food:food@postgres:5432/food_delivery?sslmode=disable}", "ORDER_API_URL=http://order-api:8086", "INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN:-dev-internal-token}", "JWT_SECRET=${JWT_SECRET:-dev-jwt-secret-change-this-before-deploy}"]
     ports: ["8084:8084"]
     depends_on: [postgres, order-api]
 
   driver-ops:
     build: ./services/driver-ops
-    environment: ["PORT=8085", "DATABASE_URL=${POSTGRES_DSN:-postgres://food:food@postgres:5432/food_delivery?sslmode=disable}", "ORDER_API_URL=http://order-api:8086", "INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN:-dev-internal-token}", "PORTAL_ACCESS_TOKEN=${PORTAL_ACCESS_TOKEN:-dev-portal-token}"]
+    environment: ["PORT=8085", "DATABASE_URL=${POSTGRES_DSN:-postgres://food:food@postgres:5432/food_delivery?sslmode=disable}", "ORDER_API_URL=http://order-api:8086", "INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN:-dev-internal-token}", "JWT_SECRET=${JWT_SECRET:-dev-jwt-secret-change-this-before-deploy}"]
     ports: ["8085:8085"]
     depends_on: [postgres, order-api]
 
@@ -189,7 +191,7 @@ services:
       timeout: 3s
       retries: 3
       start_period: 5s
-    environment: ["PORT=8086", "DATABASE_URL=${POSTGRES_DSN:-postgres://food:food@postgres:5432/food_delivery?sslmode=disable}", "TEMPORAL_ADDRESS=temporal:7233", "TEMPORAL_TASK_QUEUE=food-delivery-orders", "INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN:-dev-internal-token}", "KAFKA_BROKERS=kafka:29092", "KAFKA_ORDER_EVENTS_TOPIC=food.order.events", "KAFKA_CONSUMER_GROUP=order-api-temporal"]
+    environment: ["PORT=8086", "DATABASE_URL=${POSTGRES_DSN:-postgres://food:food@postgres:5432/food_delivery?sslmode=disable}", "TEMPORAL_ADDRESS=temporal:7233", "TEMPORAL_TASK_QUEUE=food-delivery-orders", "INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN:-dev-internal-token}", "KAFKA_BROKERS=kafka:29092", "KAFKA_ORDER_EVENTS_TOPIC=food.order.events", "KAFKA_CONSUMER_GROUP=order-api-temporal", "JWT_SECRET=${JWT_SECRET:-dev-jwt-secret-change-this-before-deploy}"]
     ports: ["8086:8086"]
     depends_on:
       postgres:
