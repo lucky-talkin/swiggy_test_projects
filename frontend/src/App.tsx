@@ -62,7 +62,7 @@ export default function App() {
 
   useEffect(() => {
     if (!orderId) return
-    const events = new EventSource(`/order-api/v1/orders/${encodeURIComponent(orderId)}/events`)
+    const events = new EventSource(`/order-api/v1/orders/${encodeURIComponent(orderId)}/events?token=${encodeURIComponent(window.localStorage.getItem('crave:access-token') || '')}`)
     events.addEventListener('order', () => { void refetchOrder() })
     return () => events.close()
   }, [orderId, refetchOrder])
