@@ -12,7 +12,7 @@ export interface SearchParams {
   page_size?: number
 }
 export interface CreateOrderRequest {
-  customer_id: string
+  customer_id?: string
   restaurant_id: string
   items: { item_id: string; quantity: number }[]
   delivery_address: { line1: string; city: string }
@@ -29,7 +29,7 @@ function generateIdempotencyKey(): string {
 
 export const foodApi = createApi({
   reducerPath: 'foodApi',
-  baseQuery: fetchBaseQuery({ baseUrl: '/' }),
+  baseQuery: fetchBaseQuery({ baseUrl: '/', prepareHeaders: headers => { const token = localStorage.getItem('crave:access-token'); if (token) headers.set('Authorization', 'Bearer ' + token); return headers } }),
   tagTypes: ['Order'],
   endpoints: build => ({
     searchFood: build.query<SearchResponse, SearchParams>({
