@@ -105,7 +105,7 @@ func main() {
 	mux.HandleFunc("GET /healthz", a.health)
 	mux.HandleFunc("POST /v1/orders", a.createOrder)
 	mux.HandleFunc("GET /v1/orders/{id}", a.getOrder)
-	mux.HandleFunc("GET /v1/orders/{id}/events", a.orderEvents)
+	mux.HandleFunc("GET /v1/orders/{id}/events", func(w http.ResponseWriter, r *http.Request) { identity, ok := a.requireCustomer(w,r); if !ok { return }; var owner string; err := a.db.QueryRow(r.Context(), "SELECT customer_id FROM food_orders WHERE order_id=$1", r.PathValue("id")).Scan(&owner); if err != nil || owner != identity.Subject { fail(w,404,"ORDER_NOT_FOUND","order does not exist"); return }; a.orderEvents(w,r) })
 	mux.HandleFunc("POST /v1/orders/{id}/cancel", a.cancelOrder)
 	mux.HandleFunc("POST /internal/orders/{id}/signals/{signal}", a.signalWorkflow)
 	mux.HandleFunc("PATCH /internal/orders/{id}/status", a.updateStatus)
