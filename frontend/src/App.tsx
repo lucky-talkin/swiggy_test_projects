@@ -24,7 +24,11 @@ export default function App() {
   const [selectedRestaurant, setSelectedRestaurant] = useState<FoodItem | null>(null)
   const [cartOpen, setCartOpen] = useState(false)
   const [checkoutOpen, setCheckoutOpen] = useState(false)
-  const [customerId, setCustomerId] = useState('customer-1')
+  const [customerEmail, setCustomerEmail] = useState('')
+  const [customerPassword, setCustomerPassword] = useState('')
+  const [authToken, setAuthToken] = useState(() => window.localStorage.getItem('crave:access-token') || '')
+  const [authMode, setAuthMode] = useState<'login'|'register'>('login')
+  const [authError, setAuthError] = useState('')
   const [address, setAddress] = useState('MG Road')
   const [orderId, setOrderId] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null
@@ -85,11 +89,22 @@ export default function App() {
     showNotice(item.name + ' added to cart.')
   }
 
+  async function authenticateCustomer() {
+    setAuthError('')
+    try {
+      const response = await fetch('/auth-api/v1/auth/' + authMode, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: customerEmail, password: customerPassword }) })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error || 'Authentication failed')
+      if (data.user?.role !== 'CUSTOMER') throw new Error('Customer account required')
+      window.localStorage.setItem('crave:access-token', data.access_token)
+      setAuthToken(data.access_token)
+    } catch (error) { setAuthError(error instanceof Error ? error.message : 'Authentication failed') }
+  }
+
   async function placeOrder() {
-    if (!cart.length || !customerId.trim() || !address.trim()) return
+    if (!cart.length || !authToken || !address.trim()) return
     try {
       const result = await createOrder({
-        customer_id: customerId.trim(),
         restaurant_id: cart[0].restaurantId,
         items: cart.map(item => ({ item_id: item.itemId, quantity: item.quantity })),
         delivery_address: { line1: address.trim(), city: city.trim() },
@@ -119,12 +134,14 @@ export default function App() {
   const orderStatus = (order as Order | undefined)?.status
   const terminal = ['DELIVERED', 'REJECTED', 'CANCELLED', 'FAILED', 'COMPENSATION_FAILED'].includes(orderStatus ?? '')
 
+  if (!authToken) return <div className="app-shell"><main className="hero-copy" style={{maxWidth:480,margin:'12vh auto',padding:32}}><span className="eyebrow">CRAVE ACCOUNT</span><h1>{authMode === 'login' ? 'Welcome back' : 'Create your account'}</h1><p>Sign in to place orders and view your own order history.</p><form onSubmit={e => { e.preventDefault(); void authenticateCustomer() }}><label>Email<input type="email" required value={customerEmail} onChange={e=>setCustomerEmail(e.target.value)} /></label><label>Password<input type="password" required minLength={10} value={customerPassword} onChange={e=>setCustomerPassword(e.target.value)} /></label><button type="submit">{authMode === 'login' ? 'Sign in' : 'Create account'}</button></form>{authError && <p role="alert">{authError}</p>}<button onClick={()=>setAuthMode(authMode==='login'?'register':'login')}>{authMode==='login'?'Create a customer account':'I already have an account'}</button></main></div>
+
   return <div className="app-shell">
     <header className="topbar">
       <a className="brand" href="#"><span className="brand-mark"><Utensils size={19} /></span><span>crave<span className="brand-dot">.</span></span></a>
       <nav className="portal-shortcuts"><a href="/restaurant">Restaurant portal</a><a href="/driver">Driver app</a></nav>
       <div className="location"><MapPin size={18} /><div><strong>Delivering to</strong><input aria-label="Delivery city" value={city} onChange={e => setCity(e.target.value)} /></div></div>
-      <button className="cart-button" onClick={() => setCartOpen(true)}><ShoppingBag size={18} /><span>Cart</span><b>{count}</b></button>
+      <button className="cart-button" onClick={() => { window.localStorage.removeItem("crave:access-token"); setAuthToken("") }}>Sign out</button><button className="cart-button" onClick={() => setCartOpen(true)}><ShoppingBag size={18} /><span>Cart</span><b>{count}</b></button>
     </header>
 
     <main>
