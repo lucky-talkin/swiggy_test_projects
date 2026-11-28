@@ -24,4 +24,9 @@ func main() {
 func notImplemented(w http.ResponseWriter, r *http.Request) {
 	http.Error(w, "endpoint scaffolded; persistence/auth implementation pending", http.StatusNotImplemented)
 }
-func env(k, fallback string) string { if v := os.Getenv(k); v != "" { return v }; return fallback }
+func env(k, fallback string) string {
+	if v := os.Getenv(k); v != "" {
+		return v
+	}
+	return fallback
+}
