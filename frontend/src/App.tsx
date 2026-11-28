@@ -93,7 +93,7 @@ export default function App() {
   async function authenticateCustomer() {
     setAuthError('')
     try {
-      const response = await fetch('/auth-api/v1/auth/' + authMode, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: customerEmail, password: customerPassword }) })
+      const response = await fetch('/auth-api/v1/auth/' + authMode, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: customerEmail, password: customerPassword, portal: 'customer' }) })
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || 'Authentication failed')
       if (data.user?.role !== 'CUSTOMER') throw new Error('Customer account required')
