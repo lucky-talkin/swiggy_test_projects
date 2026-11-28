@@ -11,6 +11,7 @@ export interface SearchParams {
   page?: number
   page_size?: number
 }
+export interface OrderHistoryItem { order_id: string; restaurant_id: string; status: string; total_amount_minor: number; currency: string; created_at: string; updated_at: string }
 export interface CreateOrderRequest {
   customer_id?: string
   restaurant_id: string
@@ -42,6 +43,7 @@ export const foodApi = createApi({
       }),
       invalidatesTags: ['Order']
     }),
+    getOrderHistory: build.query<{ orders: OrderHistoryItem[] }, void>({ query: () => '/order-api/v1/orders', providesTags: ['Order'] }),
     getOrder: build.query<Order, string>({
       query: id => `/order-api/v1/orders/${id}`, providesTags: ['Order']
     }),
@@ -51,4 +53,4 @@ export const foodApi = createApi({
     })
   })
 })
-export const { useSearchFoodQuery, useCreateOrderMutation, useGetOrderQuery, useCancelOrderMutation } = foodApi
+export const { useSearchFoodQuery, useCreateOrderMutation, useGetOrderQuery, useGetOrderHistoryQuery, useCancelOrderMutation } = foodApi
