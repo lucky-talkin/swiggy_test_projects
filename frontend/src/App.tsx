@@ -200,8 +200,8 @@ export default function App() {
     </aside></div>}
 
     {checkoutOpen && <div className="overlay" onMouseDown={e => { if (e.target === e.currentTarget) setCheckoutOpen(false) }}><section className="checkout-modal"><div className="drawer-head"><div><span className="eyebrow">ALMOST THERE</span><h2>Checkout</h2></div><button className="icon-button" onClick={() => setCheckoutOpen(false)}><X /></button></div>
-      <label>Customer ID<input value={customerId} onChange={e => setCustomerId(e.target.value)} placeholder="customer-1" /></label><label>Delivery address<input value={address} onChange={e => setAddress(e.target.value)} placeholder="Street and area" /></label><label>City<input value={city} onChange={e => setCity(e.target.value)} /></label>
-      <div className="cart-total"><span>Total · {count} items</span><strong>{money(total)}</strong></div><button className="primary-button" disabled={createState.isLoading || !customerId.trim() || !address.trim()} onClick={placeOrder}>{createState.isLoading ? <LoaderCircle className="spin" /> : 'Place order'} <ArrowRight size={17} /></button>
+      <label>Delivery address<input value={address} onChange={e => setAddress(e.target.value)} placeholder="Street and area" /></label><label>City<input value={city} onChange={e => setCity(e.target.value)} /></label>
+      <div className="cart-total"><span>Total · {count} items</span><strong>{money(total)}</strong></div><button className="primary-button" disabled={createState.isLoading || !address.trim()} onClick={placeOrder}>{createState.isLoading ? <LoaderCircle className="spin" /> : 'Place order'} <ArrowRight size={17} /></button>
       <p className="checkout-note">Payment is not enabled. Placing this order starts the Temporal order workflow.</p>
     </section></div>}
   </div>
