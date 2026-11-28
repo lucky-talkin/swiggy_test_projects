@@ -14,6 +14,9 @@ func(a *app) authenticatedUser(r *http.Request)(userClaims,bool){
  var c userClaims
  token:=strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"),"Bearer ")); if token=="" { token=r.URL.Query().Get("token") }; parts:=strings.Split(token,".")
  secret:=env("JWT_SECRET","")
+ headerBytes,headerErr:=base64.RawURLEncoding.DecodeString(parts[0])
+ var header struct { Alg string `json:"alg"` }
+ if headerErr!=nil || json.Unmarshal(headerBytes,&header)!=nil || header.Alg!="HS256" { fail(w,401,"UNAUTHORIZED","unsupported token algorithm"); return c,false }
  if len(parts)!=3||len(secret)<32{return c,false}
  mac:=hmac.New(sha256.New,[]byte(secret));_,_=mac.Write([]byte(parts[0]+"."+parts[1]))
  sig,err:=base64.RawURLEncoding.DecodeString(parts[2]);if err!=nil||!hmac.Equal(sig,mac.Sum(nil)){return c,false}
