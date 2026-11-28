@@ -4,7 +4,7 @@ import { useDispatch, useSelector } from 'react-redux'
 import { ArrowLeft, ArrowRight, Bike, Clock3, LoaderCircle, MapPin, Minus, Plus, Search, ShoppingBag, Star, Utensils, X } from 'lucide-react'
 import type { RootState, AppDispatch } from './app/store'
 import { addToCart, changeQuantity, clearCart } from './features/cart/cartSlice'
-import { useCancelOrderMutation, useCreateOrderMutation, useGetOrderQuery, useSearchFoodQuery } from './services/foodApi'
+import { useCancelOrderMutation, useCreateOrderMutation, useGetOrderQuery, useGetOrderHistoryQuery, useSearchFoodQuery } from './services/foodApi'
 import type { FoodItem, Order } from './types'
 
 const money = (value: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value)
@@ -48,6 +48,7 @@ export default function App() {
   const { data, isLoading, isFetching, error, refetch } = useSearchFoodQuery(searchParams)
   const [createOrder, createState] = useCreateOrderMutation()
   const [cancelOrder, cancelState] = useCancelOrderMutation()
+  const { data: history } = useGetOrderHistoryQuery(undefined, { skip: !authToken })
   const { data: order, error: orderError, isFetching: orderFetching, refetch: refetchOrder } = useGetOrderQuery(orderId ?? skipToken, {
     pollingInterval: orderId ? 4000 : 0,
     skipPollingIfUnfocused: true
@@ -145,6 +146,7 @@ export default function App() {
     </header>
 
     <main>
+      <section style={{maxWidth:1200,margin:'24px auto',padding:'0 24px'}}><details><summary>My order history ({history?.orders.length ?? 0})</summary>{(history?.orders ?? []).map(item => <p key={item.order_id}>{item.restaurant_id} · {item.status} · {money(item.total_amount_minor / 100)} · {new Date(item.created_at).toLocaleString()}</p>)}</details></section>
       <section className="hero">
         <div className="hero-copy"><span className="eyebrow">GOOD FOOD, GOOD MOOD</span><h1>Your next meal<br /><em>is a few clicks away.</em></h1><p>Discover local favourites, explore their menus and get food delivered.</p>
           <div className="searchbar"><Search size={20} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search restaurants in your city..." /><button onClick={() => refetch()}>Search</button></div>
