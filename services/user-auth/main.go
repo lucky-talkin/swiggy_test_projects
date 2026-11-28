@@ -86,9 +86,8 @@ func(s *server) provisionPortalAccount(w http.ResponseWriter,r *http.Request) {
  if req.Role=="DRIVER" {
   var exists bool;err:=s.db.QueryRow(r.Context(),"SELECT EXISTS(SELECT 1 FROM drivers WHERE driver_id=$1)",req.DriverID).Scan(&exists)
   if err!=nil||!exists{fail(w,404,"driver does not exist");return}
- } else {
-  var exists bool;err:=s.db.QueryRow(r.Context(),`SELECT EXISTS(SELECT 1 FROM restaurant_settings WHERE restaurant_id=$1) OR EXISTS(SELECT 1 FROM restaurant_orders WHERE restaurant_id=$1) OR EXISTS(SELECT 1 FROM food_orders WHERE restaurant_id=$1)`,req.RestaurantID).Scan(&exists)
-  if err!=nil||!exists{fail(w,404,"restaurant does not exist in the operational database");return}
+ } else if strings.TrimSpace(req.RestaurantID)=="" {
+  fail(w,400,"restaurant_id is required");return
  }
  hash,err:=bcrypt.GenerateFromPassword([]byte(req.Password),bcrypt.DefaultCost);if err!=nil{fail(w,500,"could not secure password");return}
  var id string
