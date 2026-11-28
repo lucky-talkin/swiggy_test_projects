@@ -58,7 +58,7 @@ function liveStream(path: string, refresh: () => void) {
 }
 
 function PortalHeader({ role, driverId }: { role: 'restaurant' | 'driver'; driverId?: string }) {
-  return <header className="ops-topbar"><a href="/" className="ops-brand"><span className="ops-logo"><Utensils size={18}/></span> crave<span>.</span></a><nav><a href="/">Customer app</a><a className={role === 'restaurant' ? 'selected' : ''} href="/restaurant">Restaurant</a><a className={role === 'driver' ? 'selected' : ''} href="/driver">Driver</a></nav><div className="ops-user"><span className="ops-avatar">{role === 'restaurant' ? 'R' : 'D'}</span><div><b>{role === 'restaurant' ? RESTAURANT_ID : driverId || 'Select a driver'}</b><small>{role === 'restaurant' ? 'Restaurant console' : 'Delivery partner'}</small></div></div></header>
+  return <header className="ops-topbar"><a href="/" className="ops-brand"><span className="ops-logo"><Utensils size={18}/></span> crave<span>.</span></a><nav><a href="/">Customer app</a><a className={role === 'restaurant' ? 'selected' : ''} href="/restaurant">Restaurant</a><a className={role === 'driver' ? 'selected' : ''} href="/driver">Driver</a></nav><div className="ops-user"><span className="ops-avatar">{role === 'restaurant' ? 'R' : 'D'}</span><div><b>{role === 'restaurant' ? RESTAURANT_ID : driverId || 'Driver'}</b><small>{role === 'restaurant' ? 'Restaurant console' : 'Delivery partner'}</small></div><button onClick={() => { localStorage.removeItem('crave:portal-token'); localStorage.removeItem('crave:portal-user'); window.location.reload() }}>Sign out</button></div></header>
 }
 
 function OrderBucket({ status }: { status: string }) {
@@ -248,7 +248,7 @@ function DriverPortal() {
   </main></div>
 }
 
-export default function PortalLogin({ role }: { role: 'restaurant' | 'driver' }) {
+function PortalLogin({ role }: { role: 'restaurant' | 'driver' }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
