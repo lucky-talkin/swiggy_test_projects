@@ -98,7 +98,7 @@ export default function App() {
       return
     }
     try {
-      const response = await fetch('/auth-api/v1/auth/' + authMode, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: customerEmail, password: customerPassword }) })
+      const response = await fetch('/auth-api/v1/auth/' + authMode, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(authMode === 'login' ? { email: customerEmail, password: customerPassword, portal: 'customer' } : { email: customerEmail, password: customerPassword }) })
       const raw = await response.text()
       let data: { error?: string; access_token?: string; user?: { role?: string } } = {}
       try {
