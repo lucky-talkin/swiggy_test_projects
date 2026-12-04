@@ -14,7 +14,7 @@ A microservices-based food-delivery backend built for distributed-systems practi
 | order-api | Customer orders, idempotency, status history and workflow start | PostgreSQL |
 | temporal-worker | Durable order orchestration and compensation | Temporal (Python SDK) |
 
-Redis and Kafka are included as supporting infrastructure for future caching, geo lookup and asynchronous domain-event fan-out. The current order saga uses transactional outboxes for reliable handoff to Temporal.
+Redis is included for caching and geo lookup. Kafka and Debezium provide CDC-based outbox delivery for Order API. The Order API writes its order and outbox event in one PostgreSQL transaction; Debezium reads the PostgreSQL WAL and routes the event to Kafka, where Order API consumes it and starts or signals Temporal.
 
 ## Run locally
 
@@ -36,6 +36,27 @@ Infrastructure:
 APIs: user-auth 8081, catalog 8082, search 8083, restaurant-ops 8084, driver-ops 8085, order-api 8086.
 
 Temporal admin-tools initializes the separate Temporal persistence and visibility schemas in PostgreSQL and creates the `default` namespace before the order API and worker start. Go services apply their own migrations at startup. Driver Ops does not create demo drivers. To add optional local demo drivers, run `docker compose exec -T postgres psql -U food -d food_delivery < infra/postgres/seeds/dev_drivers.sql` explicitly after the database is ready. The Driver portal lists registered drivers and lets you select one.
+
+
+### Order API CDC with Debezium
+
+The Order API uses the Debezium PostgreSQL connector with the Outbox Event Router SMT. PostgreSQL must run with `wal_level=logical`; Compose configures this for the local environment. The `debezium-register` one-shot service registers `infra/debezium/order-outbox-connector.json` after Order API migrations complete.
+
+Order creation and its `food_order_outbox` row are committed atomically. Debezium captures the committed row from WAL and publishes it to `food.order.events`. The Order API Kafka consumer starts `OrderWorkflow` for `START_ORDER_WORKFLOW` events and sends `cancel_order` for `SIGNAL_CANCEL` events. Kafka offsets are committed after Temporal accepts the operation. Workflow IDs are deterministic, so replayed start events are safe; consumers must still be designed for at-least-once delivery.
+
+Inspect connector state:
+
+```bash
+curl http://localhost:8087/connectors/order-outbox-connector/status
+curl http://localhost:8087/connectors
+```
+
+After changing PostgreSQL WAL settings, recreate the local PostgreSQL container (keep the named volume):
+
+```bash
+docker compose up -d --force-recreate postgres
+docker compose up --build -d
+```
 
 ## Search API
 
@@ -158,3 +179,52 @@ Go services can be tested independently from their service directories with `go 
 This is an engineering portfolio project scaffold with a functioning saga path, not a production-ready food marketplace. Next steps include user authentication/authorization on public APIs, service-specific PostgreSQL databases and roles, payment authorization/capture/refund activities, transactional inbox reconciliation and alerting, real driver geospatial matching, catalog indexing, Kafka outbox publishing, observability, and load/failure testing.
 
 Payment is intentionally not simulated. Do not claim that a customer has been charged or refunded until a payment provider and its idempotent compensation are integrated.
+
+
+## Authentication and portal access
+
+The customer, restaurant and driver portals use separate login screens backed by the `user-auth` service. Customer registration is public; restaurant and driver accounts are provisioned by an operator and are bound to one existing operational identity.
+
+Set shared secrets in the repository-root `.env` before starting the stack:
+
+```dotenv
+JWT_SECRET=replace-with-a-random-secret-at-least-32-characters-long
+ADMIN_PROVISIONING_KEY=replace-with-a-separate-long-random-provisioning-key
+```
+
+All authenticated APIs must use the same `JWT_SECRET`. Restart/recreate the services after changing it:
+
+```bash
+docker compose up -d --build user-auth order-api restaurant-ops driver-ops
+```
+
+Create a customer account from the customer portal at `/`, or call:
+
+```bash
+curl -X POST http://localhost:8081/v1/auth/register \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"customer@example.com","password":"a-long-password"}'
+```
+
+Provision a restaurant account (replace the ID with a restaurant ID from the catalog):
+
+```bash
+curl -X POST http://localhost:8081/v1/auth/admin/accounts \
+  -H "X-Admin-Provisioning-Key: $ADMIN_PROVISIONING_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"restaurant@example.com","password":"a-long-password","role":"RESTAURANT","restaurant_id":"restaurant-1"}'
+```
+
+Provision a driver account for a driver already registered in the database:
+
+```bash
+DRIVER_ID=$(docker compose exec -T postgres psql -U food -d food_delivery -Atc "SELECT driver_id FROM drivers ORDER BY driver_id LIMIT 1")
+curl -X POST http://localhost:8081/v1/auth/admin/accounts \
+  -H "X-Admin-Provisioning-Key: $ADMIN_PROVISIONING_KEY" \
+  -H 'Content-Type: application/json' \
+  -d "{\"email\":\"driver@example.com\",\"password\":\"a-long-password\",\"role\":\"DRIVER\",\"driver_id\":\"$DRIVER_ID\"}"
+```
+
+Then sign in at `/restaurant` or `/driver` with the provisioned account. The backend derives the restaurant/driver identity from the signed JWT; changing a URL ID cannot grant access to another account's data. Customers can read their order history through `GET /v1/orders`, which is scoped to the JWT subject.
+
+Access tokens currently expire after 15 minutes. Refresh-token rotation, account recovery/disablement and rate limiting are not included in this development implementation. Do not use the Compose fallback secrets in production.

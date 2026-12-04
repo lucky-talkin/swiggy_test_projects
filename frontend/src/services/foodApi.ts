@@ -11,8 +11,9 @@ export interface SearchParams {
   page?: number
   page_size?: number
 }
+export interface OrderHistoryItem { order_id: string; restaurant_id: string; status: string; total_amount_minor: number; currency: string; created_at: string; updated_at: string }
 export interface CreateOrderRequest {
-  customer_id: string
+  customer_id?: string
   restaurant_id: string
   items: { item_id: string; quantity: number }[]
   delivery_address: { line1: string; city: string }
@@ -29,7 +30,7 @@ function generateIdempotencyKey(): string {
 
 export const foodApi = createApi({
   reducerPath: 'foodApi',
-  baseQuery: fetchBaseQuery({ baseUrl: '/' }),
+  baseQuery: fetchBaseQuery({ baseUrl: '/', prepareHeaders: headers => { const token = localStorage.getItem('crave:access-token'); if (token) headers.set('Authorization', 'Bearer ' + token); return headers } }),
   tagTypes: ['Order'],
   endpoints: build => ({
     searchFood: build.query<SearchResponse, SearchParams>({
@@ -42,6 +43,7 @@ export const foodApi = createApi({
       }),
       invalidatesTags: ['Order']
     }),
+    getOrderHistory: build.query<{ orders: OrderHistoryItem[] }, void>({ query: () => '/order-api/v1/orders', providesTags: ['Order'] }),
     getOrder: build.query<Order, string>({
       query: id => `/order-api/v1/orders/${id}`, providesTags: ['Order']
     }),
@@ -51,4 +53,4 @@ export const foodApi = createApi({
     })
   })
 })
-export const { useSearchFoodQuery, useCreateOrderMutation, useGetOrderQuery, useCancelOrderMutation } = foodApi
+export const { useSearchFoodQuery, useCreateOrderMutation, useGetOrderQuery, useGetOrderHistoryQuery, useCancelOrderMutation } = foodApi
