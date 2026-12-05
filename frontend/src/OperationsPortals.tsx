@@ -251,6 +251,7 @@ function PortalLogin({ role }: { role: 'restaurant' | 'driver' }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [restaurantId, setRestaurantId] = useState('')
+  const [driverId, setDriverId] = useState('')
   const [adminKey, setAdminKey] = useState('')
   const [mode, setMode] = useState<'login' | 'provision'>('login')
   const [error, setError] = useState('')
@@ -288,25 +289,42 @@ function PortalLogin({ role }: { role: 'restaurant' | 'driver' }) {
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not create restaurant login') } finally { setBusy(false) }
   }
 
-  const provisioning = role === 'restaurant' && mode === 'provision'
+  async function provisionDriver(event: FormEvent) {
+    event.preventDefault(); setBusy(true); setError(''); setNotice('')
+    try {
+      const response = await fetch('/auth-api/v1/auth/admin/accounts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Admin-Provisioning-Key': adminKey },
+        body: JSON.stringify({ email, password, role: 'DRIVER', driver_id: driverId.trim() })
+      })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error || 'Could not create driver login')
+      setMode('login')
+      setNotice(`Login created for driver ${driverId.trim()}. Sign in with this email and password.`)
+      setAdminKey('')
+      setDriverId('')
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not create driver login') } finally { setBusy(false) }
+  }
+
+  const provisioning = mode === 'provision'
   return <main className="ops-main" style={{ maxWidth: 480, margin: '12vh auto' }}>
-    <div className="ops-welcome"><div><div className="ops-kicker">CRAVE / {role.toUpperCase()} PORTAL</div><h1>{role === 'restaurant' ? (provisioning ? 'Create restaurant login' : 'Restaurant sign in') : 'Driver sign in'}</h1><p>{provisioning ? 'Create a separate account linked to the restaurant ID. The account will only see orders for that restaurant.' : `Sign in with the account assigned to this ${role}.`}</p></div></div>
-    <form onSubmit={provisioning ? provisionRestaurant : login}>
+    <div className="ops-welcome"><div><div className="ops-kicker">CRAVE / {role.toUpperCase()} PORTAL</div><h1>{provisioning ? `Create ${role} login` : role === 'restaurant' ? 'Restaurant sign in' : 'Driver sign in'}</h1><p>{provisioning ? `Create an account linked to an existing ${role} record. The account can access only that ${role}'s portal data.` : `Sign in with the account assigned to this ${role}.`}</p></div></div>
+    <form onSubmit={provisioning ? (role === 'restaurant' ? provisionRestaurant : provisionDriver) : login}>
       <label>Email<input type="email" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)} /></label>
       <label>Password<input type="password" autoComplete={provisioning ? 'new-password' : 'current-password'} required minLength={10} value={password} onChange={e => setPassword(e.target.value)} /></label>
       {provisioning && <>
-        <label>Restaurant ID<input required value={restaurantId} onChange={e => setRestaurantId(e.target.value)} placeholder="e.g. restaurant-2" /></label>
+        {role === 'restaurant' ? <label>Restaurant ID<input required value={restaurantId} onChange={e => setRestaurantId(e.target.value)} placeholder="e.g. restaurant-2" /></label> : <label>Driver ID<input required value={driverId} onChange={e => setDriverId(e.target.value)} placeholder="Enter an existing driver ID" /></label>}
         <label>Admin provisioning key<input type="password" required value={adminKey} onChange={e => setAdminKey(e.target.value)} autoComplete="off" /></label>
         <p className="ops-footnote">Local development only: use the ADMIN_PROVISIONING_KEY configured for user-auth. Keep this key private; do not expose it in frontend environment variables or commit it.</p>
       </>}
       {error && <div className="ops-error" role="alert">{error}</div>}
       {notice && <div className="ops-toast" role="status">{notice}</div>}
-      <button className="ops-primary" disabled={busy}>{busy ? 'Please wait…' : provisioning ? 'Create restaurant login' : 'Sign in'}</button>
+      <button className="ops-primary" disabled={busy}>{busy ? 'Please wait…' : provisioning ? `Create ${role} login` : 'Sign in'}</button>
     </form>
-    {role === 'restaurant' && <p className="ops-footnote" style={{ marginTop: 20 }}>
-      {provisioning ? 'Already have an account?' : 'Need a login for another restaurant?'}{' '}
-      <button type="button" onClick={() => { setMode(provisioning ? 'login' : 'provision'); setError(''); setNotice('') }}>{provisioning ? 'Sign in' : 'Create restaurant login'}</button>
-    </p>}
+    <p className="ops-footnote" style={{ marginTop: 20 }}>
+      {provisioning ? 'Already have an account?' : `Need a login for this ${role}?`}{' '}
+      <button type="button" onClick={() => { setMode(provisioning ? 'login' : 'provision'); setError(''); setNotice('') }}>{provisioning ? 'Sign in' : `Create ${role} login`}</button>
+    </p>
   </main>
 }
 export default function OperationsPortals() {
