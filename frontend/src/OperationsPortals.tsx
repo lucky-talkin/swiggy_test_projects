@@ -2,9 +2,8 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { ArrowRight, Bike, Check, ChefHat, Clock3, LoaderCircle, MapPin, PackageCheck, Power, Route, Store, Timer, Utensils, Wallet } from 'lucide-react'
 import './operations-portals.css'
 
-const viteEnv = (import.meta as ImportMeta & { env: Record<string, string | undefined> }).env
 const portalUser = JSON.parse(localStorage.getItem('crave:portal-user') || '{}') as { restaurant_id?: string; driver_id?: string }
-const RESTAURANT_ID = portalUser.restaurant_id || viteEnv.VITE_RESTAURANT_ID || ''
+const RESTAURANT_ID = portalUser.restaurant_id || ''
 const PORTAL_TOKEN = localStorage.getItem('crave:portal-token') || ''
 
 type OrderItem = { item_id: string; quantity: number }
@@ -137,7 +136,7 @@ function RestaurantPortal() {
       <div className="kitchen-content"><div className="kitchen-items"><h3>Customer · {order.customer_id}</h3>{order.items.map(item => <div className="kitchen-item" key={item.item_id}><b>{item.quantity}×</b>{item.item_id}</div>)}<div className="kitchen-address"><MapPin size={14}/>{addressText(order.delivery_address)}</div></div><div className="kitchen-summary"><small>ORDER TOTAL</small><strong>{rupees(order.total_amount_minor)}</strong><small>Last updated</small><b>{timeAgo(order.updated_at)}</b></div></div>
       <div className="kitchen-actions">{bucket(order.status) === 'New' && <><button className="decline-btn" disabled={busy === order.order_id} onClick={() => void transition(order.order_id, 'reject')}>Reject</button><button className="ops-primary" disabled={!accepting || busy === order.order_id} onClick={() => void transition(order.order_id, 'accept')}>{busy === order.order_id ? 'Updating…' : 'Accept order'} <ArrowRight size={15}/></button></>}{order.status === 'PREPARING' && <button className="ops-primary" disabled={busy === order.order_id} onClick={() => void transition(order.order_id, 'ready')}>Mark ready for pickup <Check size={15}/></button>}{bucket(order.status) === 'Ready' && <span className="ready-note"><Check size={15}/> Driver pickup is managed by the workflow</span>}{bucket(order.status) === 'Completed' && <span className="ready-note">{pretty(order.status)}</span>}</div>
     </article>)}{!filtered.length && <div className="ops-empty">No {tab.toLowerCase()} orders for {RESTAURANT_ID}.</div>}</div>}
-    <div className="ops-footnote">Local demo portal identity: {RESTAURANT_ID}. Replace the shared development token with authenticated restaurant sessions before deployment.</div>
+    <div className="ops-footnote">Authenticated restaurant identity: {RESTAURANT_ID}. Orders and actions are scoped to this restaurant account.</div>
   </main></div>
 }
 
@@ -251,20 +250,64 @@ function DriverPortal() {
 function PortalLogin({ role }: { role: 'restaurant' | 'driver' }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [restaurantId, setRestaurantId] = useState('')
+  const [adminKey, setAdminKey] = useState('')
+  const [mode, setMode] = useState<'login' | 'provision'>('login')
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
+
   async function login(event: FormEvent) {
-    event.preventDefault(); setBusy(true); setError('')
+    event.preventDefault(); setBusy(true); setError(''); setNotice('')
     try {
       const response = await fetch('/auth-api/v1/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password, portal: role }) })
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || 'Login failed')
+      if (!data.access_token || !data.user) throw new Error('Authentication service returned an incomplete login response.')
+      if (role === 'restaurant' && (!data.user.restaurant_id || data.user.role !== 'RESTAURANT')) throw new Error('This account is not linked to a restaurant.')
+      if (role === 'driver' && (!data.user.driver_id || data.user.role !== 'DRIVER')) throw new Error('This account is not linked to a driver.')
       localStorage.setItem('crave:portal-token', data.access_token)
       localStorage.setItem('crave:portal-user', JSON.stringify(data.user))
       window.location.reload()
     } catch (e) { setError(e instanceof Error ? e.message : 'Login failed') } finally { setBusy(false) }
   }
-  return <main className="ops-main" style={{ maxWidth: 480, margin: '12vh auto' }}><div className="ops-welcome"><div><div className="ops-kicker">CRAVE / {role.toUpperCase()} PORTAL</div><h1>{role === 'restaurant' ? 'Restaurant sign in' : 'Driver sign in'}</h1><p>Use the account provisioned for your {role}.</p></div></div><form onSubmit={login}><label>Email<input type="email" required value={email} onChange={e => setEmail(e.target.value)} /></label><label>Password<input type="password" required value={password} onChange={e => setPassword(e.target.value)} /></label><button className="ops-primary" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button></form>{error && <div className="ops-error">{error}</div>}</main>
+
+  async function provisionRestaurant(event: FormEvent) {
+    event.preventDefault(); setBusy(true); setError(''); setNotice('')
+    try {
+      const response = await fetch('/auth-api/v1/auth/admin/accounts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Admin-Provisioning-Key': adminKey },
+        body: JSON.stringify({ email, password, role: 'RESTAURANT', restaurant_id: restaurantId.trim() })
+      })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error || 'Could not create restaurant login')
+      setMode('login')
+      setNotice(`Login created for restaurant ${restaurantId.trim()}. Sign in with this email and password.`)
+      setAdminKey('')
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not create restaurant login') } finally { setBusy(false) }
+  }
+
+  const provisioning = role === 'restaurant' && mode === 'provision'
+  return <main className="ops-main" style={{ maxWidth: 480, margin: '12vh auto' }}>
+    <div className="ops-welcome"><div><div className="ops-kicker">CRAVE / {role.toUpperCase()} PORTAL</div><h1>{role === 'restaurant' ? (provisioning ? 'Create restaurant login' : 'Restaurant sign in') : 'Driver sign in'}</h1><p>{provisioning ? 'Create a separate account linked to the restaurant ID. The account will only see orders for that restaurant.' : `Sign in with the account assigned to this ${role}.`}</p></div></div>
+    <form onSubmit={provisioning ? provisionRestaurant : login}>
+      <label>Email<input type="email" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)} /></label>
+      <label>Password<input type="password" autoComplete={provisioning ? 'new-password' : 'current-password'} required minLength={10} value={password} onChange={e => setPassword(e.target.value)} /></label>
+      {provisioning && <>
+        <label>Restaurant ID<input required value={restaurantId} onChange={e => setRestaurantId(e.target.value)} placeholder="e.g. restaurant-2" /></label>
+        <label>Admin provisioning key<input type="password" required value={adminKey} onChange={e => setAdminKey(e.target.value)} autoComplete="off" /></label>
+        <p className="ops-footnote">Local development only: use the ADMIN_PROVISIONING_KEY configured for user-auth. Keep this key private; do not expose it in frontend environment variables or commit it.</p>
+      </>}
+      {error && <div className="ops-error" role="alert">{error}</div>}
+      {notice && <div className="ops-toast" role="status">{notice}</div>}
+      <button className="ops-primary" disabled={busy}>{busy ? 'Please wait…' : provisioning ? 'Create restaurant login' : 'Sign in'}</button>
+    </form>
+    {role === 'restaurant' && <p className="ops-footnote" style={{ marginTop: 20 }}>
+      {provisioning ? 'Already have an account?' : 'Need a login for another restaurant?'}{' '}
+      <button type="button" onClick={() => { setMode(provisioning ? 'login' : 'provision'); setError(''); setNotice('') }}>{provisioning ? 'Sign in' : 'Create restaurant login'}</button>
+    </p>}
+  </main>
 }
 export default function OperationsPortals() {
   const role = window.location.pathname.startsWith('/driver') ? 'driver' : 'restaurant'
