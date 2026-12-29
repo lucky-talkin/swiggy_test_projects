@@ -7,6 +7,7 @@ A microservices-based food-delivery backend built for distributed-systems practi
 | Service | Responsibility | Store |
 |---|---|---|
 | user-auth | Registration, login, identity and profiles | PostgreSQL |
+| session | Refresh sessions so clients stay signed in without re-entering a password | PostgreSQL |
 | catalog | Restaurant/menu catalog | Elasticsearch |
 | search | Full-text restaurant and menu search | Elasticsearch |
 | restaurant-ops | Restaurant order acceptance, preparation and readiness | PostgreSQL |
@@ -33,7 +34,7 @@ Infrastructure:
 - Temporal gRPC: localhost:7233
 - Temporal UI: http://localhost:8088
 
-APIs: user-auth 8081, catalog 8082, search 8083, restaurant-ops 8084, driver-ops 8085, order-api 8086.
+APIs: user-auth 8081, catalog 8082, search 8083, restaurant-ops 8084, driver-ops 8085, order-api 8086, session 8089.
 
 Temporal admin-tools initializes the separate Temporal persistence and visibility schemas in PostgreSQL and creates the `default` namespace before the order API and worker start. Go services apply their own migrations at startup. Driver Ops does not create demo drivers. To add optional local demo drivers, run `docker compose exec -T postgres psql -U food -d food_delivery < infra/postgres/seeds/dev_drivers.sql` explicitly after the database is ready. The Driver portal lists registered drivers and lets you select one.
 

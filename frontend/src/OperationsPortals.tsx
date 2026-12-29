@@ -4,7 +4,7 @@ import './operations-portals.css'
 
 const portalUser = JSON.parse(localStorage.getItem('crave:portal-user') || '{}') as { restaurant_id?: string; driver_id?: string }
 const RESTAURANT_ID = portalUser.restaurant_id || ''
-const PORTAL_TOKEN = localStorage.getItem('crave:portal-token') || ''
+function portalToken() { return localStorage.getItem('crave:portal-token') || '' }
 
 type OrderItem = { item_id: string; quantity: number }
 type Address = { line1?: string; area?: string; city?: string; landmark?: string }
@@ -41,7 +41,7 @@ const finishedStatuses = new Set(['DELIVERED', 'RELEASED', 'DELIVERY_EXCEPTION']
 async function api<T>(url: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers)
   headers.set('Content-Type', 'application/json')
-  headers.set('Authorization', 'Bearer ' + PORTAL_TOKEN)
+  headers.set('Authorization', 'Bearer ' + portalToken())
   const response = await fetch(url, { ...init, headers })
   const raw = await response.text()
   const payload = raw ? JSON.parse(raw) : {}
@@ -50,14 +50,14 @@ async function api<T>(url: string, init: RequestInit = {}): Promise<T> {
 }
 
 function liveStream(path: string, refresh: () => void) {
-  const source = new EventSource(`${path}?token=${encodeURIComponent(PORTAL_TOKEN)}`)
+  const source = new EventSource(`${path}?token=${encodeURIComponent(portalToken())}`)
   source.addEventListener('refresh', refresh)
   source.onerror = () => { /* EventSource automatically reconnects. */ }
   return () => source.close()
 }
 
 function PortalHeader({ role, driverId }: { role: 'restaurant' | 'driver'; driverId?: string }) {
-  return <header className="ops-topbar"><a href="/" className="ops-brand"><span className="ops-logo"><Utensils size={18}/></span> crave<span>.</span></a><nav><a href="/">Customer app</a><a className={role === 'restaurant' ? 'selected' : ''} href="/restaurant">Restaurant</a><a className={role === 'driver' ? 'selected' : ''} href="/driver">Driver</a></nav><div className="ops-user"><span className="ops-avatar">{role === 'restaurant' ? 'R' : 'D'}</span><div><b>{role === 'restaurant' ? RESTAURANT_ID : driverId || 'Driver'}</b><small>{role === 'restaurant' ? 'Restaurant console' : 'Delivery partner'}</small></div><button onClick={() => { localStorage.removeItem('crave:portal-token'); localStorage.removeItem('crave:portal-user'); window.location.reload() }}>Sign out</button></div></header>
+  return <header className="ops-topbar"><a href="/" className="ops-brand"><span className="ops-logo"><Utensils size={18}/></span> crave<span>.</span></a><nav><a href="/">Customer app</a><a className={role === 'restaurant' ? 'selected' : ''} href="/restaurant">Restaurant</a><a className={role === 'driver' ? 'selected' : ''} href="/driver">Driver</a></nav><div className="ops-user"><span className="ops-avatar">{role === 'restaurant' ? 'R' : 'D'}</span><div><b>{role === 'restaurant' ? RESTAURANT_ID : driverId || 'Driver'}</b><small>{role === 'restaurant' ? 'Restaurant console' : 'Delivery partner'}</small></div><button onClick={() => { const refresh = localStorage.getItem('crave:portal-refresh'); void fetch('/session-api/v1/sessions/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: refresh }) }); localStorage.removeItem('crave:portal-token'); localStorage.removeItem('crave:portal-refresh'); localStorage.removeItem('crave:portal-user'); window.location.reload() }}>Sign out</button></div></header>
 }
 
 function OrderBucket({ status }: { status: string }) {
@@ -261,13 +261,14 @@ function PortalLogin({ role }: { role: 'restaurant' | 'driver' }) {
   async function login(event: FormEvent) {
     event.preventDefault(); setBusy(true); setError(''); setNotice('')
     try {
-      const response = await fetch('/auth-api/v1/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password, portal: role }) })
+      const response = await fetch('/session-api/v1/sessions/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password, portal: role }) })
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || 'Login failed')
-      if (!data.access_token || !data.user) throw new Error('Authentication service returned an incomplete login response.')
+      if (!data.access_token || !data.refresh_token || !data.user) throw new Error('Authentication service returned an incomplete login response.')
       if (role === 'restaurant' && (!data.user.restaurant_id || data.user.role !== 'RESTAURANT')) throw new Error('This account is not linked to a restaurant.')
       if (role === 'driver' && (!data.user.driver_id || data.user.role !== 'DRIVER')) throw new Error('This account is not linked to a driver.')
       localStorage.setItem('crave:portal-token', data.access_token)
+      localStorage.setItem('crave:portal-refresh', data.refresh_token)
       localStorage.setItem('crave:portal-user', JSON.stringify(data.user))
       window.location.reload()
     } catch (e) { setError(e instanceof Error ? e.message : 'Login failed') } finally { setBusy(false) }
@@ -329,6 +330,26 @@ function PortalLogin({ role }: { role: 'restaurant' | 'driver' }) {
 }
 export default function OperationsPortals() {
   const role = window.location.pathname.startsWith('/driver') ? 'driver' : 'restaurant'
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    const refresh = localStorage.getItem('crave:portal-refresh')
+    if (!refresh) { setReady(true); return }
+    void (async () => {
+      try {
+        const response = await fetch('/session-api/v1/sessions/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: refresh }) })
+        const data = await response.json()
+        if (!response.ok || !data.access_token || !data.refresh_token) throw new Error('expired')
+        localStorage.setItem('crave:portal-token', data.access_token)
+        localStorage.setItem('crave:portal-refresh', data.refresh_token)
+        if (data.user) localStorage.setItem('crave:portal-user', JSON.stringify(data.user))
+      } catch {
+        localStorage.removeItem('crave:portal-token')
+        localStorage.removeItem('crave:portal-refresh')
+        localStorage.removeItem('crave:portal-user')
+      } finally { setReady(true) }
+    })()
+  }, [])
+  if (!ready) return <main className="ops-main"><p>Restoring your session…</p></main>
   const token = localStorage.getItem('crave:portal-token')
   const user = JSON.parse(localStorage.getItem('crave:portal-user') || '{}') as { role?: string }
   const expected = role === 'driver' ? 'DRIVER' : 'RESTAURANT'

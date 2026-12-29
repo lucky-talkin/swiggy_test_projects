@@ -31,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [user-auth, catalog, search, restaurant-ops, driver-ops, order-api]
+        service: [user-auth, session, catalog, search, restaurant-ops, driver-ops, order-api]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5

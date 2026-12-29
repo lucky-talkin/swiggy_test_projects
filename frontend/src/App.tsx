@@ -30,6 +30,31 @@ export default function App() {
   const [authToken, setAuthToken] = useState(() => window.localStorage.getItem('crave:access-token') || '')
   const [authMode, setAuthMode] = useState<'login'|'register'>(() => window.location.pathname === '/register' ? 'register' : 'login')
   const [authError, setAuthError] = useState('')
+  const [sessionReady, setSessionReady] = useState(() => !window.localStorage.getItem('crave:refresh-token'))
+  useEffect(() => {
+    const refresh = window.localStorage.getItem('crave:refresh-token')
+    if (!refresh) return
+    let cancelled = false
+    void (async () => {
+      try {
+        const response = await fetch('/session-api/v1/sessions/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: refresh }) })
+        const data = await response.json()
+        if (!response.ok || !data.access_token || !data.refresh_token) throw new Error('expired')
+        if (cancelled) return
+        window.localStorage.setItem('crave:access-token', data.access_token)
+        window.localStorage.setItem('crave:refresh-token', data.refresh_token)
+        setAuthToken(data.access_token)
+      } catch {
+        if (cancelled) return
+        window.localStorage.removeItem('crave:access-token')
+        window.localStorage.removeItem('crave:refresh-token')
+        setAuthToken('')
+      } finally {
+        if (!cancelled) setSessionReady(true)
+      }
+    })()
+    return () => { cancelled = true }
+  }, [])
   const [address, setAddress] = useState('MG Road')
   const [orderId, setOrderId] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null
@@ -98,18 +123,19 @@ export default function App() {
       return
     }
     try {
-      const response = await fetch('/auth-api/v1/auth/' + authMode, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(authMode === 'login' ? { email: customerEmail, password: customerPassword, portal: 'customer' } : { email: customerEmail, password: customerPassword }) })
+      const response = await fetch('/session-api/v1/sessions/' + authMode, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(authMode === 'login' ? { email: customerEmail, password: customerPassword, portal: 'customer' } : { email: customerEmail, password: customerPassword }) })
       const raw = await response.text()
-      let data: { error?: string; access_token?: string; user?: { role?: string } } = {}
+      let data: { error?: string; access_token?: string; refresh_token?: string; user?: { role?: string } } = {}
       try {
         data = raw ? JSON.parse(raw) : {}
       } catch {
         throw new Error(`Authentication service returned invalid JSON (HTTP ${response.status}). Check that user-auth is running.`)
       }
       if (!response.ok) throw new Error(data.error || `Authentication failed (HTTP ${response.status})`)
-      if (!data.access_token) throw new Error('Authentication service did not return an access token.')
+      if (!data.access_token || !data.refresh_token) throw new Error('Authentication service did not return a session.')
       if (data.user?.role !== 'CUSTOMER') throw new Error('Customer account required')
       window.localStorage.setItem('crave:access-token', data.access_token)
+      window.localStorage.setItem('crave:refresh-token', data.refresh_token)
       setAuthToken(data.access_token)
     } catch (error) { setAuthError(error instanceof Error ? error.message : 'Authentication failed') }
   }
@@ -147,6 +173,7 @@ export default function App() {
   const orderStatus = (order as Order | undefined)?.status
   const terminal = ['DELIVERED', 'REJECTED', 'CANCELLED', 'FAILED', 'COMPENSATION_FAILED'].includes(orderStatus ?? '')
 
+  if (!sessionReady) return <div className="auth-page"><main className="auth-panel"><p className="auth-intro">Restoring your session…</p></main></div>
   if (!authToken) return <div className="auth-page"><div className="auth-decoration"><a className="brand" href="/"><span className="brand-mark"><Utensils size={19} /></span><span>crave<span className="brand-dot">.</span></span></a><div className="auth-promo"><span className="eyebrow">A BETTER WAY TO EAT</span><h1>Good food.<br /><em>Great days.</em></h1><p>Discover neighbourhood favourites, order what you love and follow every delivery from kitchen to door.</p><div className="auth-food-art">🍜<span>✦</span></div><div className="auth-promo-note">Freshly made, delivered with care.</div></div><span className="auth-copyright">CRAVE · FOOD DELIVERY</span></div><main className="auth-panel"><div className="auth-form-wrap"><span className="auth-mobile-brand">CRAVE<span>.</span></span><span className="eyebrow">{authMode === 'register' ? 'JOIN CRAVE' : 'WELCOME BACK'}</span><h2>{authMode === 'register' ? 'Create your account' : 'Sign in to Crave'}</h2><p className="auth-intro">{authMode === 'register' ? 'Create an account to discover restaurants and track your orders.' : 'Sign in to place orders and view your personal order history.'}</p><form className="auth-form" onSubmit={e => { e.preventDefault(); void authenticateCustomer() }}><label>Email address<input type="email" autoComplete="email" placeholder="you@example.com" required value={customerEmail} onChange={e=>setCustomerEmail(e.target.value)} /></label><label>Password<input type="password" autoComplete={authMode === 'register' ? 'new-password' : 'current-password'} placeholder="At least 10 characters" required minLength={10} value={customerPassword} onChange={e=>setCustomerPassword(e.target.value)} /></label>{authMode === 'register' && <label>Confirm password<input type="password" autoComplete="new-password" placeholder="Enter your password again" required minLength={10} value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} /></label>}{authError && <p className="auth-error" role="alert">{authError}</p>}<button className="auth-submit" type="submit">{authMode === 'register' ? 'Create account' : 'Sign in'} <ArrowRight size={17}/></button></form><p className="auth-switch">{authMode === 'register' ? 'Already have an account?' : 'New to Crave?'} <button type="button" onClick={()=>{const next=authMode==='login'?'register':'login';setAuthMode(next);setAuthError('');window.history.pushState({},'',next==='register'?'/register':'/login')}}>{authMode==='register'?'Sign in':'Create an account'}</button></p><p className="auth-security">Your account is protected with encrypted password storage.</p></div></main></div>
 
   return <div className="app-shell">
@@ -154,7 +181,7 @@ export default function App() {
       <a className="brand" href="#"><span className="brand-mark"><Utensils size={19} /></span><span>crave<span className="brand-dot">.</span></span></a>
       <nav className="portal-shortcuts"><a href="/restaurant">Restaurant portal</a><a href="/driver">Driver app</a></nav>
       <div className="location"><MapPin size={18} /><div><strong>Delivering to</strong><input aria-label="Delivery city" value={city} onChange={e => setCity(e.target.value)} /></div></div>
-      <button className="cart-button" onClick={() => { window.localStorage.removeItem("crave:access-token"); setAuthToken("") }}>Sign out</button><button className="cart-button" onClick={() => setCartOpen(true)}><ShoppingBag size={18} /><span>Cart</span><b>{count}</b></button>
+      <button className="cart-button" onClick={() => { const refresh = window.localStorage.getItem('crave:refresh-token'); void fetch('/session-api/v1/sessions/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: refresh }) }); window.localStorage.removeItem('crave:access-token'); window.localStorage.removeItem('crave:refresh-token'); setAuthToken('') }}>Sign out</button><button className="cart-button" onClick={() => setCartOpen(true)}><ShoppingBag size={18} /><span>Cart</span><b>{count}</b></button>
     </header>
 
     <main>
