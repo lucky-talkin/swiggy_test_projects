@@ -44,10 +44,11 @@ func (a *app) registerPortalRoutes(mux *http.ServeMux) {
 	})
 }
 
-
 func (a *app) portalDrivers(w http.ResponseWriter, r *http.Request) {
 	identity, authenticated := a.portalIdentity(w, r)
-	if !authenticated { return }
+	if !authenticated {
+		return
+	}
 	if identity.Role != "DRIVER" || identity.DriverID == "" {
 		fail(w, 403, "FORBIDDEN", "driver account required")
 		return
@@ -78,7 +79,9 @@ func (a *app) portalDrivers(w http.ResponseWriter, r *http.Request) {
 
 func (a *app) portalDriver(w http.ResponseWriter, r *http.Request) {
 	identity, authenticated := a.portalIdentity(w, r)
-	if !authenticated { return }
+	if !authenticated {
+		return
+	}
 	if identity.Role != "DRIVER" || identity.DriverID != r.PathValue("driver_id") {
 		fail(w, 403, "FORBIDDEN", "account is not authorized for this driver")
 		return
@@ -99,7 +102,9 @@ func (a *app) portalDriver(w http.ResponseWriter, r *http.Request) {
 
 func (a *app) portalAvailability(w http.ResponseWriter, r *http.Request) {
 	identity, authenticated := a.portalIdentity(w, r)
-	if !authenticated { return }
+	if !authenticated {
+		return
+	}
 	if identity.Role != "DRIVER" || identity.DriverID != r.PathValue("driver_id") {
 		fail(w, 403, "FORBIDDEN", "account is not authorized for this driver")
 		return
@@ -111,7 +116,9 @@ func (a *app) portalAvailability(w http.ResponseWriter, r *http.Request) {
 
 func (a *app) portalAssignments(w http.ResponseWriter, r *http.Request) {
 	identity, authenticated := a.portalIdentity(w, r)
-	if !authenticated { return }
+	if !authenticated {
+		return
+	}
 	if identity.Role != "DRIVER" || identity.DriverID != r.PathValue("driver_id") {
 		fail(w, 403, "FORBIDDEN", "account is not authorized for this driver")
 		return
@@ -154,7 +161,9 @@ func (a *app) listDriverAssignments(ctx context.Context, driverID string) ([]dri
 
 func (a *app) portalTransition(w http.ResponseWriter, r *http.Request, target, signal string) {
 	identity, authenticated := a.portalIdentity(w, r)
-	if !authenticated { return }
+	if !authenticated {
+		return
+	}
 	if identity.Role != "DRIVER" || identity.DriverID != r.PathValue("driver_id") {
 		fail(w, 403, "FORBIDDEN", "account is not authorized for this driver")
 		return
@@ -179,7 +188,9 @@ func (a *app) portalTransition(w http.ResponseWriter, r *http.Request, target, s
 
 func (a *app) portalEvents(w http.ResponseWriter, r *http.Request) {
 	identity, authenticated := a.portalIdentity(w, r)
-	if !authenticated { return }
+	if !authenticated {
+		return
+	}
 	if identity.Role != "DRIVER" || identity.DriverID != r.PathValue("driver_id") {
 		fail(w, 403, "FORBIDDEN", "account is not authorized for this driver")
 		return

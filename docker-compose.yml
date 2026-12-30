@@ -146,6 +146,14 @@ services:
       postgres:
         condition: service_healthy
 
+  session-service:
+    build: ./services/session-service
+    environment: ["PORT=8089", "DATABASE_URL=${POSTGRES_DSN:-postgres://food:food@postgres:5432/food_delivery?sslmode=disable}", "JWT_SECRET=${JWT_SECRET:-dev-jwt-secret-change-this-before-deploy}"]
+    ports: ["8089:8089"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   catalog:
     build: ./services/catalog
     environment: ["PORT=8082", "ELASTICSEARCH_URL=http://elasticsearch:9200"]

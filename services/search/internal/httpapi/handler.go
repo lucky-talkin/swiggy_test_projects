@@ -87,9 +87,13 @@ func (h *Handler) search(w http.ResponseWriter, r *http.Request) {
 }
 
 func intParam(value string, fallback int) int {
-	if value == "" { return fallback }
+	if value == "" {
+		return fallback
+	}
 	parsed, err := strconv.Atoi(value)
-	if err != nil { return -1 }
+	if err != nil {
+		return -1
+	}
 	return parsed
 }
 

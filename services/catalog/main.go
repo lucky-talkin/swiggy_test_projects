@@ -16,7 +16,12 @@ func main() {
 	})
 	mux.HandleFunc("PUT /v1/restaurants/{id}", notImplemented)
 	mux.HandleFunc("GET /v1/restaurants/{id}", notImplemented)
-	port := os.Getenv("PORT"); if port == "" { port = "8082" }
-	log.Fatal((&http.Server{Addr: ":"+port, Handler:mux, ReadHeaderTimeout:5*time.Second}).ListenAndServe())
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8082"
+	}
+	log.Fatal((&http.Server{Addr: ":" + port, Handler: mux, ReadHeaderTimeout: 5 * time.Second}).ListenAndServe())
 }
-func notImplemented(w http.ResponseWriter, r *http.Request) { http.Error(w, "Elasticsearch repository implementation pending", http.StatusNotImplemented) }
+func notImplemented(w http.ResponseWriter, r *http.Request) {
+	http.Error(w, "Elasticsearch repository implementation pending", http.StatusNotImplemented)
+}
