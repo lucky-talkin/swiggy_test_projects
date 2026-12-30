@@ -67,9 +67,9 @@ func (c *ElasticsearchClient) Search(ctx context.Context, request SearchRequest)
 	if request.Query != "" {
 		boolQuery["must"] = []any{map[string]any{
 			"multi_match": map[string]any{
-				"query": request.Query,
-				"fields": []string{"name^4", "cuisines^3", "category^2", "description", "area"},
-				"type": "best_fields",
+				"query":     request.Query,
+				"fields":    []string{"name^4", "cuisines^3", "category^2", "description", "area"},
+				"type":      "best_fields",
 				"fuzziness": "AUTO",
 			},
 		}}
@@ -88,10 +88,10 @@ func (c *ElasticsearchClient) Search(ctx context.Context, request SearchRequest)
 	}
 
 	payload := map[string]any{
-		"from": from,
-		"size": request.PageSize,
+		"from":             from,
+		"size":             request.PageSize,
 		"track_total_hits": true,
-		"query": map[string]any{"bool": boolQuery},
+		"query":            map[string]any{"bool": boolQuery},
 		"sort": []any{
 			map[string]any{"_score": map[string]any{"order": "desc"}},
 			map[string]any{"popularity_score": map[string]any{"order": "desc", "missing": "_last"}},

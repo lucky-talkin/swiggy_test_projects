@@ -8,7 +8,7 @@ import (
 
 type fakeSearcher struct {
 	request SearchRequest
-	err error
+	err     error
 }
 
 func (f *fakeSearcher) Search(_ context.Context, request SearchRequest) (SearchResult, error) {
@@ -21,7 +21,9 @@ func TestServiceAppliesDefaultsAndNormalizesFilters(t *testing.T) {
 	fake := &fakeSearcher{}
 	service := NewService(fake)
 	_, err := service.Search(context.Background(), SearchRequest{Query: "  pizza ", City: " Bengaluru ", RestaurantID: " restaurant-1 ", Cuisine: " South Indian "})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if fake.request.Query != "pizza" || fake.request.City != "bengaluru" || fake.request.RestaurantID != "restaurant-1" || fake.request.Cuisine != "south indian" {
 		t.Fatalf("unexpected normalized request: %+v", fake.request)
 	}
@@ -33,14 +35,18 @@ func TestServiceAppliesDefaultsAndNormalizesFilters(t *testing.T) {
 func TestServiceRejectsInvalidType(t *testing.T) {
 	service := NewService(&fakeSearcher{})
 	_, err := service.Search(context.Background(), SearchRequest{Type: "driver"})
-	if !errors.Is(err, ErrInvalidRequest) { t.Fatalf("expected ErrInvalidRequest, got %v", err) }
+	if !errors.Is(err, ErrInvalidRequest) {
+		t.Fatalf("expected ErrInvalidRequest, got %v", err)
+	}
 }
 
 func TestServiceRequiresCoordinatePair(t *testing.T) {
 	lat := 12.9
 	service := NewService(&fakeSearcher{})
 	_, err := service.Search(context.Background(), SearchRequest{Latitude: &lat})
-	if !errors.Is(err, ErrInvalidRequest) { t.Fatalf("expected ErrInvalidRequest, got %v", err) }
+	if !errors.Is(err, ErrInvalidRequest) {
+		t.Fatalf("expected ErrInvalidRequest, got %v", err)
+	}
 }
 
 func TestServiceRejectsPageBeyondElasticsearchWindow(t *testing.T) {

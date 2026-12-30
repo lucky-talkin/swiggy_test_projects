@@ -40,10 +40,11 @@ func (a *app) registerPortalRoutes(mux *http.ServeMux) {
 	})
 }
 
-
 func (a *app) portalRestaurant(w http.ResponseWriter, r *http.Request) {
 	identity, authenticated := a.portalIdentity(w, r)
-	if !authenticated { return }
+	if !authenticated {
+		return
+	}
 	if identity.Role != "RESTAURANT" || identity.RestaurantID != r.PathValue("restaurant_id") {
 		fail(w, 403, "FORBIDDEN", "account is not authorized for this restaurant")
 		return
@@ -62,7 +63,9 @@ func (a *app) portalRestaurant(w http.ResponseWriter, r *http.Request) {
 
 func (a *app) portalAvailability(w http.ResponseWriter, r *http.Request) {
 	identity, authenticated := a.portalIdentity(w, r)
-	if !authenticated { return }
+	if !authenticated {
+		return
+	}
 	if identity.Role != "RESTAURANT" || identity.RestaurantID != r.PathValue("restaurant_id") {
 		fail(w, 403, "FORBIDDEN", "account is not authorized for this restaurant")
 		return
@@ -89,7 +92,9 @@ func (a *app) portalAvailability(w http.ResponseWriter, r *http.Request) {
 
 func (a *app) portalOrders(w http.ResponseWriter, r *http.Request) {
 	identity, authenticated := a.portalIdentity(w, r)
-	if !authenticated { return }
+	if !authenticated {
+		return
+	}
 	if identity.Role != "RESTAURANT" || identity.RestaurantID != r.PathValue("restaurant_id") {
 		fail(w, 403, "FORBIDDEN", "account is not authorized for this restaurant")
 		return
@@ -135,7 +140,9 @@ func (a *app) listRestaurantOrders(ctx context.Context, restaurantID string) ([]
 
 func (a *app) portalTransition(w http.ResponseWriter, r *http.Request, target, signal string, payload map[string]string) {
 	identity, authenticated := a.portalIdentity(w, r)
-	if !authenticated { return }
+	if !authenticated {
+		return
+	}
 	if identity.Role != "RESTAURANT" || identity.RestaurantID != r.PathValue("restaurant_id") {
 		fail(w, 403, "FORBIDDEN", "account is not authorized for this restaurant")
 		return
@@ -218,7 +225,9 @@ func (a *app) portalTransition(w http.ResponseWriter, r *http.Request, target, s
 
 func (a *app) portalEvents(w http.ResponseWriter, r *http.Request) {
 	identity, authenticated := a.portalIdentity(w, r)
-	if !authenticated { return }
+	if !authenticated {
+		return
+	}
 	if identity.Role != "RESTAURANT" || identity.RestaurantID != r.PathValue("restaurant_id") {
 		fail(w, 403, "FORBIDDEN", "account is not authorized for this restaurant")
 		return

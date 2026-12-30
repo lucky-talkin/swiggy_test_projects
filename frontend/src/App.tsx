@@ -5,6 +5,8 @@ import { ArrowLeft, ArrowRight, Bike, Clock3, LoaderCircle, MapPin, Minus, Plus,
 import type { RootState, AppDispatch } from './app/store'
 import { addToCart, changeQuantity, clearCart } from './features/cart/cartSlice'
 import { useCancelOrderMutation, useCreateOrderMutation, useGetOrderQuery, useGetOrderHistoryQuery, useSearchFoodQuery } from './services/foodApi'
+import { sessionReset } from './app/store'
+import { startCustomerSession, endCustomerSession, getAccessToken } from './services/authSession'
 import type { FoodItem, Order } from './types'
 
 const money = (value: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value)
@@ -19,6 +21,7 @@ const errorMessage = (error: unknown) => {
 export default function App() {
   const dispatch = useDispatch<AppDispatch>()
   const cart = useSelector((state: RootState) => state.cart.items)
+  const sessionExpired = useSelector((state: RootState) => state.session.expired)
   const [city, setCity] = useState('Bengaluru')
   const [search, setSearch] = useState('')
   const [selectedRestaurant, setSelectedRestaurant] = useState<FoodItem | null>(null)
@@ -37,6 +40,14 @@ export default function App() {
   })
   const [notice, setNotice] = useState('')
   const [noticeError, setNoticeError] = useState(false)
+
+  // Silent refresh failed: the session is gone, return to the sign-in page.
+  useEffect(() => {
+    if (!sessionExpired) return
+    setAuthToken('')
+    dispatch(sessionReset())
+    showNotice('Your session expired. Please sign in again.', true)
+  }, [sessionExpired, dispatch])
 
   const searchParams = useMemo(() => ({
     q: search.trim() || undefined,
@@ -98,19 +109,22 @@ export default function App() {
       return
     }
     try {
-      const response = await fetch('/auth-api/v1/auth/' + authMode, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(authMode === 'login' ? { email: customerEmail, password: customerPassword, portal: 'customer' } : { email: customerEmail, password: customerPassword }) })
-      const raw = await response.text()
-      let data: { error?: string; access_token?: string; user?: { role?: string } } = {}
-      try {
-        data = raw ? JSON.parse(raw) : {}
-      } catch {
-        throw new Error(`Authentication service returned invalid JSON (HTTP ${response.status}). Check that user-auth is running.`)
+      if (authMode === 'register') {
+        const response = await fetch('/auth-api/v1/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: customerEmail, password: customerPassword }) })
+        const raw = await response.text()
+        let data: { error?: string } = {}
+        try {
+          data = raw ? JSON.parse(raw) : {}
+        } catch {
+          throw new Error(`Authentication service returned invalid JSON (HTTP ${response.status}). Check that user-auth is running.`)
+        }
+        if (!response.ok) throw new Error(data.error || `Registration failed (HTTP ${response.status})`)
       }
-      if (!response.ok) throw new Error(data.error || `Authentication failed (HTTP ${response.status})`)
-      if (!data.access_token) throw new Error('Authentication service did not return an access token.')
-      if (data.user?.role !== 'CUSTOMER') throw new Error('Customer account required')
-      window.localStorage.setItem('crave:access-token', data.access_token)
-      setAuthToken(data.access_token)
+      // Sign in through session-service so we also get a rotating refresh
+      // token for silent re-authentication; falls back to direct user-auth.
+      await startCustomerSession(customerEmail, customerPassword)
+      dispatch(sessionReset())
+      setAuthToken(getAccessToken())
     } catch (error) { setAuthError(error instanceof Error ? error.message : 'Authentication failed') }
   }
 
@@ -154,7 +168,7 @@ export default function App() {
       <a className="brand" href="#"><span className="brand-mark"><Utensils size={19} /></span><span>crave<span className="brand-dot">.</span></span></a>
       <nav className="portal-shortcuts"><a href="/restaurant">Restaurant portal</a><a href="/driver">Driver app</a></nav>
       <div className="location"><MapPin size={18} /><div><strong>Delivering to</strong><input aria-label="Delivery city" value={city} onChange={e => setCity(e.target.value)} /></div></div>
-      <button className="cart-button" onClick={() => { window.localStorage.removeItem("crave:access-token"); setAuthToken("") }}>Sign out</button><button className="cart-button" onClick={() => setCartOpen(true)}><ShoppingBag size={18} /><span>Cart</span><b>{count}</b></button>
+      <button className="cart-button" onClick={() => { void endCustomerSession(); setAuthToken("") }}>Sign out</button><button className="cart-button" onClick={() => setCartOpen(true)}><ShoppingBag size={18} /><span>Cart</span><b>{count}</b></button>
     </header>
 
     <main>

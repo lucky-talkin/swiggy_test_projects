@@ -1,5 +1,7 @@
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react'
+import type { BaseQueryFn, FetchArgs, FetchBaseQueryError } from '@reduxjs/toolkit/query'
 import type { Order, SearchResponse } from '../types'
+import { getAccessToken, getRefreshToken, refreshAccessToken, clearSession } from './authSession'
 
 export interface SearchParams {
   q?: string
@@ -28,9 +30,32 @@ function generateIdempotencyKey(): string {
   return `order-${Date.now()}-${Math.random().toString(36).slice(2)}`
 }
 
+const baseQuery = fetchBaseQuery({
+  baseUrl: '/',
+  prepareHeaders: headers => {
+    const token = getAccessToken()
+    if (token) headers.set('Authorization', 'Bearer ' + token)
+    return headers
+  }
+})
+
+// Silent refresh: on HTTP 401 exchange the stored refresh token for a new
+// access token and retry the original request once. If the refresh fails
+// (refresh token expired/revoked) the session is cleared and the 401 is
+// surfaced so the app can send the user back to sign-in.
+const silentRefreshBaseQuery: BaseQueryFn<string | FetchArgs, unknown, FetchBaseQueryError> = async (args, api, extraOptions) => {
+  let result = await baseQuery(args, api, extraOptions)
+  if (result.error && result.error.status === 401 && getRefreshToken()) {
+    const newToken = await refreshAccessToken()
+    if (newToken) result = await baseQuery(args, api, extraOptions)
+    else { clearSession(); api.dispatch({ type: 'session/sessionExpired' }) }
+  }
+  return result
+}
+
 export const foodApi = createApi({
   reducerPath: 'foodApi',
-  baseQuery: fetchBaseQuery({ baseUrl: '/', prepareHeaders: headers => { const token = localStorage.getItem('crave:access-token'); if (token) headers.set('Authorization', 'Bearer ' + token); return headers } }),
+  baseQuery: silentRefreshBaseQuery,
   tagTypes: ['Order'],
   endpoints: build => ({
     searchFood: build.query<SearchResponse, SearchParams>({
